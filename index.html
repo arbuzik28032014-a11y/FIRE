@@ -521,6 +521,8 @@ $('logo').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('i
 #stage .row{justify-content:center}
 #stage button{background:#3d2312;color:#fff;border-radius:999px;padding:12px 20px}
 #stage #hang{background:#c92a2a}
+@media(max-width:600px){#callBtn{top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 90px);right:14px}header{padding-right:26px!important}}
+#set{max-height:90vh;overflow:auto}
 </style>
 <button type="button" id="callBtn">📞 Позвонить</button>
 <div id="stage" hidden><div id="videos"></div><div class="row"><button type="button" id="cam">Выключить камеру</button><button type="button" id="mic">Выключить микрофон</button><button type="button" id="hang">Завершить</button></div></div>
@@ -583,6 +585,50 @@ const toggle=(btn,kind,name)=>$(btn).onclick=()=>{
 };
 toggle('cam','video','камеру');toggle('mic','audio','микрофон');
 $('hang').onclick=end;}
+</script>
+<script>
+{const box=document.createElement('div');
+box.style.cssText='display:grid;gap:8px;margin:12px 0';
+box.innerHTML='<button type="button" id="test">Проверить камеру и микрофон</button><video id="testVideo" autoplay muted playsinline hidden style="width:100%;border-radius:14px;transform:scaleX(-1)"></video><meter id="testLevel" min="0" max="1" hidden style="width:100%"></meter><small id="testText" aria-live="polite"></small>';
+$('set').querySelector('.row').before(box);
+let stream=null,audio=null,run=0;
+function stop(){
+  run++;
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  if(audio)audio.close();
+  stream=audio=null;
+  $('testVideo').hidden=$('testLevel').hidden=true;
+  $('testText').textContent='';
+  $('test').textContent='Проверить камеру и микрофон';
+}
+async function get(options){
+  try{return await navigator.mediaDevices.getUserMedia(options)}catch(e){return null}
+}
+$('test').onclick=async()=>{
+  if($('test').textContent==='Остановить проверку'){stop();return}
+  stop();
+  const id=run;
+  $('test').textContent='Остановить проверку';
+  $('testText').textContent='Разрешите доступ…';
+  const cam=await get({video:true}),mic=await get({audio:true});
+  const tracks=[...(cam?cam.getTracks():[]),...(mic?mic.getTracks():[])];
+  if(id!==run){tracks.forEach(t=>t.stop());return}
+  stream=new MediaStream(tracks);
+  $('testText').textContent=(cam?'Камера работает. ':'Камера недоступна. ')+(mic?'Скажите что-нибудь: полоска должна двигаться.':'Микрофон недоступен.');
+  if(cam){$('testVideo').srcObject=stream;$('testVideo').hidden=false}
+  if(!mic)return;
+  audio=new AudioContext();
+  const node=audio.createAnalyser(),data=new Uint8Array(node.fftSize);
+  audio.createMediaStreamSource(mic).connect(node);
+  $('testLevel').hidden=false;
+  (function tick(){
+    if(id!==run)return;
+    node.getByteTimeDomainData(data);
+    $('testLevel').value=Math.min(1,Math.max(...data.map(v=>Math.abs(v-128)))/64);
+    requestAnimationFrame(tick);
+  })();
+};
+$('set').addEventListener('close',stop);}
 </script>
 </body>
 
